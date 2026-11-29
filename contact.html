@@ -128,6 +128,7 @@
                 <textarea
                   id="message"
                   name="message"
+                  maxlength="5000"
                   placeholder="Wie kann ich dir helfen? Erzähl mir gerne ein bisschen von dir und deinen Wünschen …"
                   required
                 ></textarea>
@@ -258,9 +259,7 @@
           success.style.display = 'block';
         } else {
           var data = await res.json();
-          var msg = data.error || (data.errors
-            ? data.errors.map(function (e) { return e.message; }).join(' ')
-            : 'Etwas ist schiefgelaufen. Bitte versuche es erneut.');
+          var msg = data.error || 'Etwas ist schiefgelaufen. Bitte versuche es erneut.';
           error.textContent = msg;
           error.style.display = 'block';
           btn.disabled = false;

@@ -9,6 +9,9 @@ const ALLOWED_ORIGINS = [
   'https://jsingleton2804-sys.github.io',
 ];
 
+const MAX_LEN = { first_name: 100, last_name: 100, email: 254, message: 5000 };
+const EMAIL_RE = /^[^\s@<>",;:]+@[^\s@<>",;:]+\.[^\s@<>",;:]+$/;
+
 const SUBJECT_LABELS = {
   'english-explorers':     'English Explorers',
   'konversationscoaching': 'Konversationscoaching',
@@ -22,6 +25,11 @@ function escapeHtml(str) {
   return String(str || '')
     .replace(/&/g, '&amp;').replace(/</g, '&lt;')
     .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+// Header values must never contain line breaks (header injection).
+function singleLine(str) {
+  return String(str || '').replace(/[\r\n]+/g, ' ').trim();
 }
 
 function toBase64(str) {
@@ -40,7 +48,7 @@ function buildRawEmail({ from, to, replyTo, subject, html }) {
   const subjectB64 = `=?UTF-8?B?${toBase64(subject)}?=`;
   const bodyB64    = toBase64(html).match(/.{1,76}/g).join('\r\n');
   return [
-    `From: ${from}`, `To: ${to}`, `Reply-To: ${replyTo}`,
+    `From: ${singleLine(from)}`, `To: ${singleLine(to)}`, `Reply-To: ${singleLine(replyTo)}`,
     `Subject: ${subjectB64}`,
     'MIME-Version: 1.0', 'Content-Type: text/html; charset=utf-8',
     'Content-Transfer-Encoding: base64', '', bodyB64,
@@ -113,20 +121,34 @@ export default {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers });
     if (request.method !== 'POST')    return new Response(JSON.stringify({ error: 'Method not allowed' }), { status: 405, headers });
 
+    // Browsers always send Origin on cross-origin POSTs; anything else
+    // (curl, scripts) is rejected before any email can be sent.
+    if (!ALLOWED_ORIGINS.includes(origin)) {
+      return new Response(JSON.stringify({ error: 'Forbidden' }), { status: 403, headers });
+    }
+
     let formData;
     try { formData = await request.formData(); }
     catch { return new Response(JSON.stringify({ error: 'Ungültige Formulardaten.' }), { status: 400, headers }); }
 
     if (formData.get('_gotcha')) return new Response(JSON.stringify({ ok: true }), { headers });
 
-    const firstName = formData.get('first_name') || '';
-    const lastName  = formData.get('last_name')  || '';
-    const email     = formData.get('email')       || '';
-    const subject   = formData.get('subject')     || 'sonstiges';
-    const message   = formData.get('message')     || '';
+    const field = (name) => String(formData.get(name) || '').trim();
+    const firstName = singleLine(field('first_name'));
+    const lastName  = singleLine(field('last_name'));
+    const email     = singleLine(field('email'));
+    const subject   = field('subject') || 'sonstiges';
+    const message   = field('message');
 
     if (!email || !message) {
       return new Response(JSON.stringify({ error: 'Bitte fülle alle Pflichtfelder aus.' }), { status: 400, headers });
+    }
+    if (!EMAIL_RE.test(email)) {
+      return new Response(JSON.stringify({ error: 'Bitte gib eine gültige E-Mail-Adresse an.' }), { status: 400, headers });
+    }
+    if (firstName.length > MAX_LEN.first_name || lastName.length > MAX_LEN.last_name ||
+        email.length > MAX_LEN.email || message.length > MAX_LEN.message) {
+      return new Response(JSON.stringify({ error: 'Eine Eingabe ist zu lang.' }), { status: 400, headers });
     }
 
     const subjectLabel = SUBJECT_LABELS[subject] || 'Sonstiges';

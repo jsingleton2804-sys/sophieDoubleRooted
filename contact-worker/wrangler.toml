@@ -13,5 +13,3 @@ compatibility_date = "2024-09-01"
 # hello@ group, which cannot log in.
 [vars]
 GMAIL_SENDER = "sophie@doublerooted.com"
-#
-# The old GMAIL_APP_PASSWORD secret is no longer used and can be deleted.
